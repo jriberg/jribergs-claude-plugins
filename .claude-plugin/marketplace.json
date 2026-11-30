@@ -1,0 +1,11 @@
+{
+  "name": "jribergs-plugins",
+  "owner": { "name": "IP Solutions" },
+  "plugins": [
+    {
+      "name": "youtrack-session",
+      "source": "./plugins/youtrack-session",
+      "description": "Frågar vilket YouTrack-ärende sessionen tillhör och sparar tidåtgång i CSV för youtrack-time"
+    }
+  ]
+}
