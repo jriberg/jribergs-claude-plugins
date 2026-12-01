@@ -77,6 +77,32 @@ class AddEntryTest(unittest.TestCase):
         p2, _ = timelog.add_entry(self.dir, date(2026, 12, 2), "ABC-123", 5, "")
         self.assertNotEqual(p1, p2)
 
+    def _write(self, text):
+        os.makedirs(self.dir, exist_ok=True)
+        path = os.path.join(self.dir, "2026-12-01.csv")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return path
+
+    def test_hand_edited_file_without_header_keeps_first_row(self):
+        path = self._write("2026-12-01;XYZ-1;30;0,50;\n")
+        timelog.add_entry(self.dir, DAY, "ABC-123", 5, "")
+        self.assertIn("2026-12-01;XYZ-1;30;0,50;", read_lines(path))
+
+    def test_malformed_rows_are_preserved_and_do_not_crash(self):
+        path = self._write("date;issue;minutes;hours;comment\nkort;rad\n2026-12-01;XYZ-1;abc;0;\n")
+        _, total = timelog.add_entry(self.dir, DAY, "ABC-123", 5, "")
+        lines = read_lines(path)
+        self.assertEqual(total, 5)
+        self.assertIn("kort;rad", lines)
+        self.assertIn("2026-12-01;XYZ-1;abc;0;", lines)
+
+    def test_existing_lowercase_issue_is_merged(self):
+        path = self._write("date;issue;minutes;hours;comment\n2026-12-01;abc-123;60;1,00;\n")
+        _, total = timelog.add_entry(self.dir, DAY, "ABC-123", 30, "")
+        self.assertEqual(total, 90)
+        self.assertEqual(read_lines(path)[1:], ["2026-12-01;ABC-123;90;1,50;"])
+
     def test_parallel_adds_do_not_lose_updates(self):
         procs = [multiprocessing.Process(target=_add_ten, args=(self.dir,)) for _ in range(8)]
         for p in procs:

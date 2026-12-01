@@ -79,6 +79,28 @@ class HookTest(unittest.TestCase):
         self.assertNotIn("sessionTitle", (out or {}).get("hookSpecificOutput", {}))
         self.assertFalse(os.path.exists(self.marker()))
 
+    def test_marker_expires_after_three_prompts(self):
+        self.start()
+        for _ in range(3):
+            self.assertIsNone(title_hook.handle_prompt({"session_id": "s1", "prompt": "fixa nåt"}, self.dir))
+        self.assertFalse(os.path.exists(self.marker()))
+        late = title_hook.handle_prompt({"session_id": "s1", "prompt": "DEF-5 är också trasig"}, self.dir)
+        self.assertIsNone(late)
+
+    def test_answer_in_third_prompt_still_counts(self):
+        self.start()
+        for _ in range(2):
+            title_hook.handle_prompt({"session_id": "s1", "prompt": "vad menar du?"}, self.dir)
+        out = title_hook.handle_prompt({"session_id": "s1", "prompt": "ABC-1 test"}, self.dir)
+        self.assertEqual(out["hookSpecificOutput"]["sessionTitle"], "ABC-1 test")
+
+    def test_start_still_returns_context_when_directory_is_unwritable(self):
+        blocker = os.path.join(self.dir, "fil")
+        open(blocker, "w").close()
+        out = title_hook.handle_start({"session_id": "s1", "cwd": "/x/proj"}, "KONTEXT",
+                                      os.path.join(blocker, "under"), date(2026, 12, 1))
+        self.assertEqual(out["hookSpecificOutput"]["additionalContext"], "KONTEXT")
+
 
 class MainTest(unittest.TestCase):
     def test_main_always_exits_zero_on_garbage_stdin(self):

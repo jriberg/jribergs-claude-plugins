@@ -75,14 +75,17 @@ def add_entry(directory, day, issue, minutes, comment):
         rows = []
         if os.path.exists(path):
             with open(path, encoding="utf-8", newline="") as fh:
-                rows = [r for r in csv.reader(fh, delimiter=";") if r][1:]
+                rows = [r for r in csv.reader(fh, delimiter=";") if r]
+            if rows and rows[0] == HEADER:
+                rows = rows[1:]
         for row in rows:
-            if row[1] == issue:
+            # Rader som inte följer formatet (handredigerade) lämnas orörda.
+            if len(row) == 5 and row[2].isdigit() and row[1].upper() == issue:
                 minutes += int(row[2])
                 parts = [c for c in row[4].split("; ") if c]
                 if comment and comment not in parts:
                     parts.append(comment)
-                row[2], row[3], row[4] = str(minutes), _hours(minutes), "; ".join(parts)
+                row[1], row[2], row[3], row[4] = issue, str(minutes), _hours(minutes), "; ".join(parts)
                 break
         else:
             rows.append([day.isoformat(), issue, str(minutes), _hours(minutes), comment])
