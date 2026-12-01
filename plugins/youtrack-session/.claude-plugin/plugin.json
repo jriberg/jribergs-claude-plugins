@@ -1,5 +1,5 @@
 {
   "name": "youtrack-session",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Frågar vilket YouTrack-ärende sessionen tillhör och sparar tidåtgång i CSV för youtrack-time"
 }
