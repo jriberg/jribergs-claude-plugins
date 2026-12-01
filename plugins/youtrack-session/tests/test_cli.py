@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +29,30 @@ class CliTest(unittest.TestCase):
     def test_invalid_issue_and_date_exit_nonzero(self):
         self.assertNotEqual(self.run_cli("fel", "1h").returncode, 0)
         self.assertNotEqual(self.run_cli("ABC-1", "1h", "--date", "igår").returncode, 0)
+
+    def transcript(self):
+        path = os.path.join(self.tmp.name, "t.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            for typ, ts in (("user", "2026-12-01T10:00:00Z"), ("assistant", "2026-12-01T10:30:00Z")):
+                fh.write(json.dumps({"type": typ, "timestamp": ts}) + "\n")
+        return path
+
+    def test_suggest_prints_line(self):
+        r = self.run_cli("--suggest", "--session-id", "s1", "--date", "2026-12-01", "--transcript", self.transcript())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "FÖRSLAG 30 aktiv=30 loggat=0")
+
+    def test_suggest_fails_without_transcript(self):
+        r = self.run_cli("--suggest", "--session-id", "finns-inte", "--projects-dir", self.tmp.name)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("transkript", r.stderr.lower())
+
+    def test_save_with_session_id_updates_ledger(self):
+        t = self.transcript()
+        r = self.run_cli("ABC-1", "20m", "--date", "2026-12-01", "--session-id", "s1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_cli("--suggest", "--session-id", "s1", "--date", "2026-12-01", "--transcript", t)
+        self.assertEqual(r.stdout.strip(), "FÖRSLAG 10 aktiv=30 loggat=20")
 
 
 if __name__ == "__main__":

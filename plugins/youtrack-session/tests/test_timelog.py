@@ -1,9 +1,11 @@
+import json
 import multiprocessing
 import os
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timezone
+from zoneinfo import ZoneInfo
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,6 +97,103 @@ class ParseDurationTest(unittest.TestCase):
         for text in ("", "abc", "0"):
             with self.subTest(text=text), self.assertRaises(SystemExit):
                 timelog.parse_duration(text)
+
+
+def write_transcript(directory, entries, name="t.jsonl"):
+    """entries: [(typ, 'YYYY-MM-DDTHH:MM:SSZ')] eller rå strängar."""
+    path = os.path.join(directory, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        for e in entries:
+            if isinstance(e, str):
+                fh.write(e + "\n")
+            else:
+                fh.write(json.dumps({"type": e[0], "timestamp": e[1]}) + "\n")
+    return path
+
+
+class ActiveMinutesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.addCleanup(self.tmp.cleanup)
+
+    def active(self, entries, day=DAY, tz=timezone.utc):
+        return timelog.active_minutes(write_transcript(self.dir, entries), day, tz=tz)
+
+    def test_gaps_up_to_45_min_count(self):
+        e = [("user", "2026-12-01T09:00:00Z"), ("assistant", "2026-12-01T09:30:00Z"), ("user", "2026-12-01T10:15:00Z")]
+        self.assertEqual(self.active(e), 75)
+
+    def test_gaps_over_45_min_do_not_count(self):
+        e = [("user", "2026-12-01T09:00:00Z"), ("assistant", "2026-12-01T09:10:00Z"),
+             ("user", "2026-12-01T11:00:00Z"), ("assistant", "2026-12-01T11:05:00Z")]
+        self.assertEqual(self.active(e), 15)
+
+    def test_interval_is_clipped_to_day(self):
+        e = [("user", "2026-12-01T23:50:00Z"), ("assistant", "2026-12-02T00:20:00Z")]
+        self.assertEqual(self.active(e, DAY), 10)
+        self.assertEqual(self.active(e, date(2026, 12, 2)), 20)
+
+    def test_day_uses_local_timezone(self):
+        e = [("user", "2026-12-01T23:30:00Z"), ("assistant", "2026-12-01T23:50:00Z")]
+        sthlm = ZoneInfo("Europe/Stockholm")  # 00:30-00:50 den 2 dec
+        self.assertEqual(self.active(e, DAY, tz=sthlm), 0)
+        self.assertEqual(self.active(e, date(2026, 12, 2), tz=sthlm), 20)
+
+    def test_ignores_noise(self):
+        e = [("user", "2026-12-01T09:00:00Z"), ("attachment", "2026-12-01T09:10:00Z"),
+             "inte json", "", json.dumps({"type": "user"}),
+             json.dumps({"type": "user", "timestamp": "igår"}),
+             ("assistant", "2026-12-01T09:50:00Z")]
+        self.assertEqual(self.active(e), 0)
+
+    def test_single_or_no_entries_is_zero(self):
+        self.assertEqual(self.active([]), 0)
+        self.assertEqual(self.active([("user", "2026-12-01T09:00:00Z")]), 0)
+
+
+class FindTranscriptTest(unittest.TestCase):
+    def test_find_by_session_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "proj-a"))
+            os.makedirs(os.path.join(d, "proj-b"))
+            want = os.path.join(d, "proj-b", "sess-1.jsonl")
+            open(want, "w").close()
+            self.assertEqual(timelog.find_transcript("sess-1", d), want)
+            self.assertIsNone(timelog.find_transcript("saknas", d))
+
+
+class LedgerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_ledger_accumulates_per_session_and_day(self):
+        timelog.record_logged(self.dir, "s1", DAY, 20)
+        timelog.record_logged(self.dir, "s1", DAY, 10)
+        timelog.record_logged(self.dir, "s1", date(2026, 12, 2), 5)
+        timelog.record_logged(self.dir, "s2", DAY, 7)
+        self.assertEqual(timelog.logged_minutes(self.dir, "s1", DAY), 30)
+        self.assertEqual(timelog.logged_minutes(self.dir, "s1", date(2026, 12, 2)), 5)
+        self.assertEqual(timelog.logged_minutes(self.dir, "s2", DAY), 7)
+        self.assertEqual(timelog.logged_minutes(self.dir, "s3", DAY), 0)
+
+    def test_corrupt_ledger_is_treated_as_empty(self):
+        with open(os.path.join(self.dir, ".sessions.json"), "w") as fh:
+            fh.write("{trasig")
+        self.assertEqual(timelog.logged_minutes(self.dir, "s1", DAY), 0)
+        timelog.record_logged(self.dir, "s1", DAY, 5)
+        self.assertEqual(timelog.logged_minutes(self.dir, "s1", DAY), 5)
+
+    def test_suggest_subtracts_logged_and_never_negative(self):
+        t = write_transcript(self.dir, [("user", "2026-12-01T09:00:00Z"), ("assistant", "2026-12-01T09:30:00Z")])
+        utc = timezone.utc
+        self.assertEqual(timelog.suggest_minutes(self.dir, "s1", t, DAY, tz=utc), (30, 30, 0))
+        timelog.record_logged(self.dir, "s1", DAY, 20)
+        self.assertEqual(timelog.suggest_minutes(self.dir, "s1", t, DAY, tz=utc), (10, 30, 20))
+        timelog.record_logged(self.dir, "s1", DAY, 50)
+        self.assertEqual(timelog.suggest_minutes(self.dir, "s1", t, DAY, tz=utc), (0, 30, 70))
 
 
 if __name__ == "__main__":
