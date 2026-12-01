@@ -1,4 +1,6 @@
-Innan du gör något annat i denna session: fråga användaren vilket YouTrack-ärende (t.ex. PROJ-123) sessionen tillhör, med ett kort fritextsvar (använd inte AskUserQuestion med färdiga alternativ). Hoppa över frågan bara om användarens första meddelande redan anger ett ärende-ID.
+Innan du gör något annat i denna session: fråga användaren vilket YouTrack-ärende sessionen tillhör och ge sessionen ett kort namn, i ett enda fritextsvar (använd inte AskUserQuestion med färdiga alternativ). Format: `ABC-123 kort beskrivning`, eller `inget ärende: kort beskrivning`. Hoppa över frågan bara om användarens första meddelande redan anger ett ärende-ID.
+
+Sessionsnamnet sätts automatiskt av pluginet när användaren svarat. Kör inte `/rename`.
 
 När du fått svaret:
 - Använd ärende-ID:t i branchnamn, commit-meddelanden och PR-titlar (format "PROJ-123: ...").
