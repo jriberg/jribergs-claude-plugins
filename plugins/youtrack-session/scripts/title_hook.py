@@ -13,16 +13,13 @@ import re
 import sys
 from datetime import date
 
+import timelog
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTEXT_FILE = os.path.join(HERE, "..", "hooks", "session-context.md")
 
 TICKET = re.compile(r"^\s*([A-Z][A-Z0-9_]*-\d+)\b\s*[:\-–]?\s*(.*)$")
 NO_TICKET = re.compile(r"^\s*inget\s+ärende\b\s*[:\-–]?\s*(.*)$", re.I)
-
-
-def report_dir():
-    # Byts mot timelog.report_dir() i nästa steg.
-    return os.environ.get("YOUTRACK_SESSION_DIR") or os.path.expanduser("~/youtrack-timereports")
 
 
 def parse_answer(prompt):
@@ -76,9 +73,9 @@ def main(argv):
         if argv and argv[0] == "start":
             with open(CONTEXT_FILE, encoding="utf-8") as fh:
                 context = fh.read()
-            result = handle_start(payload, context, report_dir(), date.today())
+            result = handle_start(payload, context, timelog.report_dir(), date.today())
         elif argv and argv[0] == "prompt":
-            result = handle_prompt(payload, report_dir())
+            result = handle_prompt(payload, timelog.report_dir())
         else:
             result = None
         if result:

@@ -1,33 +1,16 @@
 #!/usr/bin/env python3
-"""Lägger till en rad i månadens tidslogg-CSV (format för `youtrack-time import`).
+"""Lägger till tid i dagens tidsrapport (format för `youtrack-time import`).
 
 Användning: log-time.py ISSUE DURATION [--date YYYY-MM-DD] [--comment TEXT]
-Fil: $YOUTRACK_SESSION_DIR eller ~/.local/share/youtrack-session/YYYY-MM.csv
+Fil: $YOUTRACK_SESSION_DIR eller ~/youtrack-timereports/YYYY-MM-DD.csv
+Samma ärende och dag slås ihop till en rad.
 """
 import argparse
-import csv
-import os
 import re
 import sys
 from datetime import date
 
-HEADER = ["date", "issue", "minutes", "hours", "comment"]
-DURATION = re.compile(r"^(?:(?P<h>\d+(?:[.,]\d+)?)h)?\s*(?:(?P<m>\d+)m?)?$", re.I)
-
-
-def parse_duration(text):
-    text = text.strip()
-    if re.fullmatch(r"\d+", text):
-        minutes = int(text)
-    else:
-        m = DURATION.match(text)
-        if not m or (m["h"] is None and m["m"] is None):
-            sys.exit(f"Ogiltigt tidsformat '{text}'. Exempel: 2h30m, 45m, 1.5h, 90")
-        minutes = round(float(m["h"].replace(",", ".")) * 60) if m["h"] else 0
-        minutes += int(m["m"]) if m["m"] else 0
-    if minutes <= 0:
-        sys.exit("Tiden måste vara större än noll.")
-    return minutes
+import timelog
 
 
 def main():
@@ -45,19 +28,11 @@ def main():
         day = date.fromisoformat(a.date)
     except ValueError:
         sys.exit(f"Ogiltigt datum '{a.date}', använd YYYY-MM-DD.")
-    minutes = parse_duration(a.duration)
+    minutes = timelog.parse_duration(a.duration)
 
-    base = os.environ.get("YOUTRACK_SESSION_DIR") or os.path.expanduser("~/.local/share/youtrack-session")
-    os.makedirs(base, exist_ok=True)
-    path = os.path.join(base, f"{day:%Y-%m}.csv")
-    new = not os.path.exists(path)
-    with open(path, "a", encoding="utf-8", newline="") as fh:
-        w = csv.writer(fh, delimiter=";", lineterminator="\n")
-        if new:
-            w.writerow(HEADER)
-        w.writerow([day.isoformat(), issue, minutes, f"{minutes / 60:.2f}".replace(".", ","),
-                    " ".join(a.comment.split())])
-    print(f"Loggade {minutes} min på {issue} ({day}) i {path}")
+    path, total = timelog.add_entry(timelog.report_dir(), day, issue, minutes, a.comment)
+    print(f"Loggade {minutes} min på {issue} ({day}), totalt {total} min den dagen, i {path}")
 
 
-main()
+if __name__ == "__main__":
+    main()
